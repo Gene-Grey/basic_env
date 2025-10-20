@@ -1,0 +1,104 @@
+Bootstrap: docker
+From: ubuntu:22.04
+
+%post
+    # Software versions
+    export R_VERSION=4.4
+    echo "export R_VERSION=${R_VERSION}" >> $SINGULARITY_ENVIRONMENT
+
+    # Get dependencies
+    apt-get update
+    apt-get install -y --no-install-recommends \
+        locales
+
+    # Configure default locale
+    echo "en_US.UTF-8 UTF-8" >> /etc/locale.gen
+    locale-gen en_US.utf8
+    /usr/sbin/update-locale LANG=en_US.UTF-8
+    export LC_ALL=en_US.UTF-8
+    export LANG=en_US.UTF-8
+
+    # Install R
+    apt-get update
+    apt-get install -y --no-install-recommends \
+        software-properties-common \
+        dirmngr \
+        wget \
+        tar \
+        gcc \
+        g++ \
+        make \
+        libcurl4-openssl-dev \
+        libssl-dev \
+        libxml2-dev \
+        libpng-dev \
+        libcairo2-dev \
+        libxt-dev \
+        libopenblas-dev \
+        libharfbuzz-dev \
+        libfribidi-dev \
+        texlive-latex-base \
+        texlive-fonts-recommended \
+        texlive-fonts-extra \
+        texlive-latex-extra \
+        pandoc
+
+    DEBIAN_FRONTEND=noninteractive TZ=Europe/Paris apt-get -y install tzdata
+    mkdir /opt/bin
+
+    cd /opt
+    wget https://sourceforge.net/projects/libpng/files/libpng15/1.5.30/libpng-1.5.30.tar.gz/download
+    tar -xvzf download
+    cd libpng-1.5.30/
+    ./configure --prefix=/usr/local/libpng
+    make check
+    make install
+    make check
+
+    ln -s /usr/local/libpng/lib/libpng15.so.15 /usr/lib/x86_64-linux-gnu/libpng15.so.15
+
+
+    wget -qO- https://cloud.r-project.org/bin/linux/ubuntu/marutter_pubkey.asc | \
+        tee -a /etc/apt/trusted.gpg.d/cran_ubuntu_key.asc
+
+    add-apt-repository \
+        "deb https://cloud.r-project.org/bin/linux/ubuntu $(lsb_release -cs)-cran40/"
+
+    apt-get install -y --no-install-recommends \
+        r-base=${R_VERSION}* \
+        r-base-core=${R_VERSION}* \
+        r-base-dev=${R_VERSION}* \
+        r-recommended=${R_VERSION}* \
+        r-base-html=${R_VERSION}* \
+        r-doc-html=${R_VERSION}* \
+
+    # Add a default CRAN mirror
+    echo "options(repos = c(CRAN = 'https://cran.rstudio.com/'), download.file.method = 'libcurl')" >> /usr/lib/R/etc/Rprofile.site
+
+    # Add a directory for host R libraries
+    mkdir -p /library
+    echo "R_LIBS_SITE=/library:\${R_LIBS_SITE}" >> /usr/lib/R/etc/Renviron.site
+
+    # Clean up
+    rm -rf /var/lib/apt/lists/*
+
+    # Install DNAcopy and copynumber
+    R --slave -e "install.packages('devtools', repos='https://cloud.r-project.org/')"
+    R --slave -e "install.packages('openxlsx', repos='https://cloud.r-project.org/')"\
+    R --slave -e "if (!require('BiocManager', quietly = TRUE)) install.packages('BiocManager')"
+    R --slave -e "BiocManager::install('minfi')"
+    R --slave -e "remove.packages('rhdf5')"
+    R --slave -e "BiocManager::install('rhdf5')"
+    R --slave -e "install.packages('Rtsne', repos='https://cloud.r-project.org/')"
+    R --slave -e "install.packages('RSpectra', repos='https://cloud.r-project.org/')"
+    R --slave -e "install.packages('umap', repos='https://cloud.r-project.org/')"
+    R --slave -e "install.packages('plotly', repos='https://cloud.r-project.org/')"
+    R --slave -e "remotes::install_github('jokergoo/IlluminaHumanMethylationEPICv2manifest', upgrade='never')"
+    R --slave -e "remotes::install_github('jokergoo/IlluminaHumanMethylationEPICv2anno.20a1.hg38', upgrade='never')"
+    
+    
+    chmod -R 775 /opt
+
+%environment
+    export LC_ALL=C
+    export PATH=/opt/bin/:$PATH
